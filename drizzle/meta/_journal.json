@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1783590572287,
+      "tag": "0000_aromatic_thunderbolts",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1783590584612,
+      "tag": "0001_phase0_auth_rls_booking",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785041134012,
+      "tag": "0002_harden_grants",
+      "breakpoints": true
+    }
+  ]
+}
