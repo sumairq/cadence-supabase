@@ -1,0 +1,1 @@
+ALTER TABLE "instructors" ADD COLUMN "search_text" text GENERATED ALWAYS AS (headline || ' ' || bio) STORED;

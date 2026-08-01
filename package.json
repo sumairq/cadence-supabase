@@ -11,7 +11,12 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --env-file=.env.local src/db/seed.ts",
-    "verify:race": "tsx --env-file=.env.local scripts/verify-race.ts"
+    "verify:race": "tsx --env-file=.env.local scripts/verify-race.ts",
+    "verify:oauth": "tsx --env-file=.env.local scripts/verify-oauth-profile.ts",
+    "verify:storage": "tsx --env-file=.env.local scripts/verify-storage.ts",
+    "verify:directory": "tsx --env-file=.env.local scripts/verify-directory.ts",
+    "verify:dashboards": "tsx --env-file=.env.local scripts/verify-dashboards.ts",
+    "verify:all": "pnpm verify:race && pnpm verify:oauth && pnpm verify:storage && pnpm verify:directory && pnpm verify:dashboards"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

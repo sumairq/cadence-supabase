@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrigin, safeNextPath } from "@/lib/site-url";
 
 /**
  * Result of a signup/login attempt. `notice` covers the case where Supabase
@@ -87,6 +88,48 @@ export async function signInAction(
 
   revalidatePath("/", "layout");
   redirect("/");
+}
+
+/**
+ * Starts the Google OAuth handshake.
+ *
+ * Deliberately a *server* action rather than a browser call. Creating the
+ * server client here is what writes the PKCE `code_verifier` cookie; the
+ * callback route reads that same cookie back to complete the exchange. Doing
+ * this in the browser would leave the verifier where the server cannot see it.
+ */
+export async function signInWithGoogleAction(
+  _prevState: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const nextParam = formData.get("next");
+  const next = safeNextPath(typeof nextParam === "string" ? nextParam : null);
+  const origin = await resolveOrigin();
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      // Must be registered in Supabase → Authentication → URL Configuration.
+      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
+      // There is no browser to redirect from here — hand us the URL and we
+      // will issue the redirect ourselves, below.
+      skipBrowserRedirect: true,
+    },
+  });
+
+  if (error) {
+    return { error: error.message, notice: null };
+  }
+  if (!data.url) {
+    return {
+      error: "Google sign-in is not enabled for this project.",
+      notice: null,
+    };
+  }
+
+  // External redirect: Next hands this to the browser as a full navigation.
+  redirect(data.url);
 }
 
 export async function signOutAction(): Promise<void> {

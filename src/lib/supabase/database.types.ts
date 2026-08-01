@@ -16,21 +16,30 @@ export type Database = {
         Row: {
           id: string;
           full_name: string | null;
+          avatar_url: string | null;
           role: UserRole;
           created_at: string;
         };
         Insert: {
           id: string;
           full_name?: string | null;
+          avatar_url?: string | null;
           role?: UserRole;
           created_at?: string;
         };
         Update: {
           id?: string;
           full_name?: string | null;
+          avatar_url?: string | null;
           role?: UserRole;
           created_at?: string;
         };
+        Relationships: [];
+      };
+      categories: {
+        Row: { id: string; slug: string; name: string };
+        Insert: { id?: string; slug: string; name: string };
+        Update: { id?: string; slug?: string; name?: string };
         Relationships: [];
       };
       instructors: {
@@ -39,25 +48,53 @@ export type Database = {
           profile_id: string;
           headline: string;
           bio: string;
+          category_id: string | null;
+          hourly_rate_cents: number | null;
+          languages: string[];
+          location: string | null;
+          avatar_url: string | null;
+          is_published: boolean;
+          // GENERATED ALWAYS AS (headline || ' ' || bio). Readable, never
+          // writable — hence Row only. This is the column the directory's
+          // free-text filter targets, backed by a trigram index.
+          search_text: string | null;
         };
+        // `is_published` is intentionally absent from Insert and Update:
+        // `authenticated` holds no column privilege for it. Publishing goes
+        // through the set_instructor_published RPC.
         Insert: {
           id?: string;
           profile_id: string;
-          headline: string;
-          bio: string;
-        };
-        Update: {
-          id?: string;
-          profile_id?: string;
           headline?: string;
           bio?: string;
+          category_id?: string | null;
+          hourly_rate_cents?: number | null;
+          languages?: string[];
+          location?: string | null;
+          avatar_url?: string | null;
+        };
+        Update: {
+          headline?: string;
+          bio?: string;
+          category_id?: string | null;
+          hourly_rate_cents?: number | null;
+          languages?: string[];
+          location?: string | null;
+          avatar_url?: string | null;
         };
         Relationships: [
           {
             foreignKeyName: "instructors_profile_id_profiles_id_fk";
             columns: ["profile_id"];
-            isOneToOne: false;
+            isOneToOne: true;
             referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "instructors_category_id_categories_id_fk";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
             referencedColumns: ["id"];
           },
         ];
@@ -70,19 +107,17 @@ export type Database = {
           ends_at: string;
           status: SlotStatus;
         };
+        // `status` is absent from Insert and Update by design: `authenticated`
+        // has no column privilege for it, and book_slot() is the only writer.
         Insert: {
           id?: string;
           instructor_id: string;
           starts_at: string;
           ends_at: string;
-          status?: SlotStatus;
         };
         Update: {
-          id?: string;
-          instructor_id?: string;
           starts_at?: string;
           ends_at?: string;
-          status?: SlotStatus;
         };
         Relationships: [
           {
@@ -138,6 +173,25 @@ export type Database = {
       book_slot: {
         Args: { p_slot_id: string };
         Returns: string;
+      };
+      /**
+       * Admin publish/unpublish. The only path that writes is_published —
+       * `authenticated` holds no column privilege for it.
+       * Returns 'ok' | 'forbidden' | 'not_found' | 'incomplete_listing'.
+       */
+      set_instructor_published: {
+        Args: { p_instructor_id: string; p_published: boolean };
+        Returns: string;
+      };
+      /** True when the caller's profile has role = 'admin'. */
+      is_admin: {
+        Args: Record<never, never>;
+        Returns: boolean;
+      };
+      /** Distinct languages across published listings, for the filter dropdown. */
+      directory_languages: {
+        Args: Record<never, never>;
+        Returns: { language: string }[];
       };
     };
     Enums: {
