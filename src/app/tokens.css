@@ -1,0 +1,637 @@
+/* ==========================================================================
+   Cadence design tokens
+   ==========================================================================
+
+   One base palette, two scales derived from it.
+
+     MARKETING (--m-*)  people-led, warm, generous. Used by `/` today, and by
+                        anything else public later.
+     APP       (--a-*)  precision-tool: cooler, denser, tabular. Defined here
+                        so the later app-wide pass inherits a system rather
+                        than inventing a second one.
+
+   The two scales are not independent palettes. The neutrals differ by a fixed
+   transform — hue −6° (cooler), chroma ×0.7 (quieter) — and Honey and Pine are
+   IDENTICAL in both, on purpose: they encode state, not brand. An open slot
+   must be the same colour of "open" on the marketing page and inside the
+   dashboard, or the ribbon stops meaning anything when it crosses the border.
+
+   WHAT THIS FILE DOES NOT DO
+   --------------------------
+   It does not re-point shadcn's semantic tokens (--background, --primary, …)
+   at global scope. Those keep the values they have had since Phase 0, so every
+   /dashboard and /instructors route renders exactly as it did before this file
+   existed. The marketing surface opts in by putting `.theme-marketing` on a
+   wrapper, which re-points the same semantic names for that subtree only.
+   Switching the app over is a later, deliberate edit — not a side effect of
+   adding tokens.
+
+   Colour is authored in OKLCH. The hex in each comment is the value the design
+   plan named; OKLCH is what is stored, so lightening and mixing behave
+   perceptually rather than by accident of sRGB.
+   ========================================================================== */
+
+:root {
+  /* ---------------------------------------------------------------------
+     1. Base palette — six named values, each with one job.
+     --------------------------------------------------------------------- */
+
+  /* #17181F — text. Near-black, faintly violet so it sits under Brand
+     rather than fighting it. 17.3:1 on Canvas. */
+  --base-ink: oklch(21.1% 0.0139 278.7);
+
+  /* #FFFCF7 — the marketing ground. A warm white at L≈99: paper under warm
+     light. Deliberately not cream (#F4F1EA is L≈95 and reads as a beige
+     panel); warmth here comes from the ground and the body serif, never from
+     an orange accent. */
+  --base-canvas: oklch(99.2% 0.0073 80.7);
+
+  /* #2B2350 — Inkberry. Brand: primary actions, the instructor-recruitment
+     band, display headings. White on it is 14.4:1. */
+  --base-brand: oklch(29.1% 0.0793 288.7);
+
+  /* #D9A441 — Honey. AVAILABILITY. Open-slot marks in the ribbon and nothing
+     else. 2.2:1 on Canvas, so it is a fill colour only — never text on a
+     light ground. On Brand it reaches 6.4:1 and may carry text. */
+  --base-honey: oklch(75.1% 0.1295 79.8);
+
+  /* #155E52 — Pine. VERIFIED / SECURE. The payouts-verified badge, the Stripe
+     trust marks, earnings figures, and the accessible link colour. 7.5:1. */
+  --base-pine: oklch(43.5% 0.0719 179.1);
+
+  /* #E7E2D9 — hairlines and dividers on Canvas. */
+  --base-rule: oklch(91.4% 0.0133 82.4);
+
+  /* ---------------------------------------------------------------------
+     2. Marketing scale
+     --------------------------------------------------------------------- */
+  --m-canvas: var(--base-canvas);
+  --m-surface: oklch(100% 0 0); /* cards lift off the warm ground by going whiter */
+  --m-ink: var(--base-ink);
+  --m-ink-muted: oklch(48% 0.014 279); /* 6.4:1 — still body-text legible */
+  /* Captions and axis labels. Measured, not eyeballed: at L 62% this was
+     3.6:1 on Canvas and failed AA for the 13px text it is used on. 54% brings
+     it to 4.9:1, which is the lowest it may go. */
+  --m-ink-faint: oklch(54% 0.013 279);
+  --m-rule: var(--base-rule);
+  --m-rule-strong: oklch(84% 0.014 82);
+
+  --m-brand: var(--base-brand);
+  --m-brand-hover: oklch(35.9% 0.1048 287.2); /* #3B3170 */
+  --m-brand-ink: oklch(97.8% 0.0239 85.8); /* #FFF7E6 — warm white ON brand */
+  --m-brand-ink-muted: oklch(92.2% 0.0448 87.2); /* #F2E4C4 — 11.4:1 on brand */
+
+  --m-honey: var(--base-honey);
+  /* A slot that exists but is taken. The ribbon shows density, not just
+     presence, and "taken" has to read as absent-but-there. */
+  --m-honey-spent: oklch(88% 0.028 80);
+
+  --m-pine: var(--base-pine);
+  --m-pine-wash: oklch(95.5% 0.018 179); /* badge ground */
+
+  /* Filled-chip ground: a shade off Canvas, warm to match it. Promoted out of
+     .theme-marketing, where it was the one literal in an otherwise
+     token-referencing block, so the app scale can state its own. */
+  --m-muted: oklch(96.5% 0.011 82);
+
+  /* Focus is Brand, not the accent: it must be visible on Canvas, on cards,
+     and on the Honey ribbon marks alike. */
+  --m-focus: var(--base-brand);
+
+  /* Category identity.
+     Seven grounds at a single lightness (L 92%) and a low, even chroma, so a
+     monogram avatar carries which subject someone teaches without any of the
+     seven shouting louder than the others. Ink on all of them is >12:1.
+     Lightness is held constant on purpose: vary it, and the categories acquire
+     a ranking nobody intended. */
+  --m-tint-music: oklch(92% 0.045 300);
+  --m-tint-languages: oklch(92% 0.045 240);
+  --m-tint-fitness: oklch(92% 0.048 150);
+  --m-tint-technology: oklch(92% 0.04 265);
+  --m-tint-business: oklch(92% 0.048 65);
+  --m-tint-academics: oklch(92% 0.045 195);
+  --m-tint-creative: oklch(92% 0.05 25);
+  --m-tint-default: oklch(92% 0.012 82);
+
+  /* ---------------------------------------------------------------------
+     3. App scale — same base, hue −6°, chroma ×0.7. Honey and Pine unchanged.
+     --------------------------------------------------------------------- */
+  --a-canvas: oklch(97.3% 0.0029 264.5); /* #F5F6F8 */
+  --a-surface: oklch(100% 0 0);
+  --a-ink: oklch(21.1% 0.0097 272.7);
+  --a-ink-muted: oklch(52% 0.0098 272.7);
+  --a-ink-faint: oklch(54% 0.009 272.7); /* same AA floor as --m-ink-faint */
+  --a-rule: oklch(91.4% 0.0093 76.4);
+  --a-rule-strong: oklch(84% 0.0098 76.4);
+
+  --a-brand: oklch(29.1% 0.0555 282.7);
+  --a-brand-hover: oklch(35.9% 0.0734 281.2);
+  --a-brand-ink: oklch(98% 0.003 264);
+  --a-brand-ink-muted: oklch(88% 0.012 282); /* 8.9:1 on --a-brand */
+
+  --a-honey: var(--base-honey);
+  --a-honey-spent: oklch(88% 0.028 80);
+  --a-pine: var(--base-pine);
+  --a-pine-wash: oklch(95.5% 0.018 179);
+
+  /* Lower than the marketing equivalent because it sits on a canvas that is
+     itself 1.9% darker: at 96.5% a chip would have all but vanished. */
+  --a-muted: oklch(94.5% 0.0035 265);
+
+  --a-focus: oklch(29.1% 0.0555 282.7);
+
+  /* ---------------------------------------------------------------------
+     3b. Ribbon — the one component that renders on both scales.
+
+     The availability ribbon appears on the landing page and on every app
+     surface in the booking path. Honey is deliberately identical in both
+     scales (it encodes state, not mood), but rule and ink are not, and
+     Tailwind cannot take a class name assembled at runtime. So the ribbon
+     reads these four names and never mentions a scale: whichever theme wraps
+     it re-points them, and the component itself takes no props for colour.
+
+     The defaults here are the marketing values, so a ribbon rendered outside
+     either theme looks exactly as it does on the landing page today.
+     --------------------------------------------------------------------- */
+  --ribbon-mark: var(--m-honey);
+  --ribbon-rule: var(--m-rule);
+  --ribbon-label: var(--m-ink-faint);
+  /* The track the marks sit on, and the hour rail beside it. Split out from
+     --ribbon-rule when the handoff gave the calendar a filled track: before
+     this the column was a 30% wash of the hairline colour. */
+  --ribbon-track: var(--m-surface-2, oklch(96.5% 0.011 82));
+  --ribbon-axis: var(--m-ink-faint);
+  --ribbon-today: var(--m-brand);
+
+  /* ---------------------------------------------------------------------
+     4. Type
+     ---------------------------------------------------------------------
+
+     Three families, split by JOB rather than by surface, which is what lets
+     one system serve both scales: marketing weights the body serif, the app
+     weights the utility sans, and neither has to pick new faces.
+
+       display  Bricolage Grotesque — variable opsz/wdth/wght. Headings only,
+                roughly eight strings on the whole page. The opsz axis means
+                the 56px hero and the 28px section heads come from one file at
+                correct contrast.
+       body     Newsreader — variable opsz. Marketing prose. A humanist text
+                serif is the actual mechanism for "people-led": it makes a
+                bio read like a person wrote it.
+       ui       IBM Plex Sans — EVERY NUMBER on either surface, plus buttons,
+                badges, labels and all app chrome. Loaded with tabular figures
+                (see --font-feature-numeric) so times and prices align to the
+                pixel and a re-render cannot cause a reflow.
+     --------------------------------------------------------------------- */
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-ui: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+
+  /* Applied wherever a number must not shift width. `zero` disambiguates 0
+     from O at caption sizes, which matters for times like 10:00. */
+  --font-feature-numeric: "tnum" 1, "zero" 1;
+
+  /* Marketing scale, 1.25 ratio off a 16px base, fluid to 375px.
+     The clamp floors are the 375px values; the ceilings are reached around
+     1280px. Nothing between those two points reflows. */
+  --text-m-display: clamp(2.5rem, 1.6rem + 3.8vw, 3.5rem); /* 40 → 56 */
+  --text-m-title: clamp(1.5rem, 1.15rem + 1.5vw, 1.75rem); /* 24 → 28 */
+  --text-m-lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.25rem); /* 18 → 20 */
+  --text-m-body: 1.125rem; /* 18 */
+  --text-m-ui: 0.9375rem; /* 15 */
+  --text-m-caption: 0.8125rem; /* 13 */
+
+  /* App scale: the same steps, one notch down and not fluid — a dense tool
+     should not change size with the window. */
+  --text-a-display: 2rem; /* 32 */
+  --text-a-title: 1.25rem; /* 20 */
+  --text-a-lead: 1.0625rem; /* 17 */
+  --text-a-body: 0.9375rem; /* 15 */
+  --text-a-ui: 0.8125rem; /* 13 */
+  --text-a-caption: 0.75rem; /* 12 */
+
+  --leading-display: 1.05;
+  --leading-title: 1.2;
+  --leading-body: 1.6;
+  --leading-ui: 1.35;
+
+  --tracking-display: -0.022em;
+  --tracking-title: -0.012em;
+  --tracking-ui: 0;
+  /* Small-caps-ish labels are the one place letterspacing helps. */
+  --tracking-label: 0.06em;
+
+  /* ---------------------------------------------------------------------
+     5. Space, radius, motion
+     --------------------------------------------------------------------- */
+
+  /* Vertical rhythm between marketing sections: 96px → 144px. */
+  --space-section: clamp(6rem, 3.5rem + 6vw, 9rem);
+  /* Page gutter, 20px at 375px. */
+  --space-gutter: clamp(1.25rem, 0.75rem + 2vw, 2rem);
+  --width-page: 72rem; /* 1152px */
+  --width-prose: 38rem; /* ~66 characters of Newsreader at 18px */
+
+  /* Soft but not pill, and deliberately not 0 — hairline-and-zero-radius is
+     the look this design is avoiding. */
+  --radius-m: 10px;
+  --radius-a: 6px;
+
+  --dur-fast: 140ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
+  /* Decelerating, no overshoot. Everything on this page settles; nothing
+     bounces. */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Gap between consecutive ribbon marks in the one orchestrated hero moment.
+     Also read by the motion variants in TS, so it lives here and not there. */
+  --stagger-ribbon: 28ms;
+}
+
+/* ==========================================================================
+   Dark — app scale only.
+
+   The marketing page commits to light: it is one page, its warmth is the
+   point, and a warm-white ground has no honest dark equivalent. The app has a
+   dark mode already (next-themes), so the app scale carries dark values ready
+   for the pass that adopts them.
+   ========================================================================== */
+.dark {
+  --a-canvas: oklch(17.3% 0.0089 264.3); /* #0E1014 */
+  --a-surface: oklch(23.1% 0.0143 266.9); /* #1A1D24 */
+  --a-ink: oklch(93.6% 0.0046 258.3); /* #E8EAED */
+  --a-ink-muted: oklch(72% 0.008 264);
+  --a-ink-faint: oklch(58% 0.008 264);
+  --a-rule: oklch(30% 0.011 265);
+  --a-rule-strong: oklch(38% 0.012 265);
+
+  /* Inkberry is too dark to be a surface here; it becomes a light-on-dark
+     accent instead, at the same hue. */
+  --a-brand: oklch(72% 0.11 287);
+  --a-brand-hover: oklch(79% 0.1 287);
+  --a-brand-ink: oklch(17.3% 0.0089 264.3);
+
+  /* State colours keep their meaning and gain lightness to stay legible. */
+  --a-honey: oklch(80% 0.13 80);
+  --a-honey-spent: oklch(38% 0.03 80);
+  --a-pine: oklch(70% 0.09 179);
+  --a-pine-wash: oklch(28% 0.03 179);
+
+  --a-muted: oklch(28% 0.012 265);
+  --a-brand-ink-muted: oklch(72% 0.02 282);
+
+  --a-focus: oklch(72% 0.11 287);
+}
+
+/* ==========================================================================
+   The marketing theme.
+
+   Re-points shadcn's semantic tokens for this subtree so Button, Input and
+   friends inherit the marketing scale without being forked. Scoped to a class
+   rather than :root precisely so the app routes are untouched.
+
+   ---------------------------------------------------------------------------
+   The design handoff
+   ---------------------------------------------------------------------------
+   The block below restates the marketing palette in the handoff's values. They
+   are close to what was here before but not identical — navy #2B2140 against
+   Inkberry #2B2350, amber #D89B3C against Honey #D9A441, cream #FCF9F1 against
+   #FFFCF7 — and the handoff calls them final, so they win on this surface.
+
+   They are set HERE rather than on --base-*, and that is the whole point of
+   having two scales. --a-honey and --a-pine read from --base-*, so editing the
+   base would have quietly restyled every dashboard and the entire booking path
+   to match a landing-page handoff. Overriding inside .theme-marketing changes
+   the landing page and nothing else.
+
+   Hex rather than OKLCH here, deliberately: these are quoted spec values, and
+   a reader comparing this file against the handoff should be able to match
+   them by eye without converting anything.
+   ========================================================================== */
+.theme-marketing {
+  /* --- handoff palette ---------------------------------------------------- */
+  --m-canvas: #fcf9f1; /* page cream */
+  /* The handoff's "secondary surface". Kept SEPARATE from --m-surface, which
+     the instructor cards further down the page use to lift off the ground:
+     folding the two together would have turned every card beige as a side
+     effect of restyling a calendar track. */
+  --m-surface-2: #f4f0e6;
+  --m-surface: #ffffff;
+  --m-ink: #16151a;
+  --m-ink-muted: #5c5748; /* body */
+  --m-ink-faint: #6b6558; /* muted labels */
+  --m-rule: #e7e1d3; /* hairline */
+  --m-rule-strong: #c9c1af; /* link underlines */
+
+  --m-brand: #2b2140; /* navy, primary action */
+  --m-brand-hover: #3a2d57;
+  --m-brand-ink: #fcf9f1; /* cream on navy */
+
+  --m-honey: #d89b3c; /* amber — the availability colour. 7.5:1 on the band */
+  /* The handoff's amber-on-cream, measured at 4.01:1. Kept exactly as specced
+     for the 66px italic in the H1, where large-text AA needs only 3:1. */
+  --m-honey-ink: #a96f1b;
+  /* The same amber darkened to clear 4.5:1 for text at ordinary sizes — the
+     nav hover is 15px, where 4.01:1 is a fail. */
+  --m-honey-ink-strong: #9c6619; /* 4.61:1 on cream */
+
+  /* Focus follows the new primary. It has to stay visible on cream, on the
+     dark band, and on an amber bar alike. */
+  --m-focus: #2b2140;
+
+  /* The handoff's content column: 1400px wide, 52px gutters. Wider than the
+     72rem the marketing page used before, so the sections below the handoff's
+     scope widen to match rather than sitting in a narrower column than the
+     band above them.
+     The gutter keeps a clamp — the handoff explicitly did not design
+     responsive, and 52px of padding on a 375px screen leaves 271px of content. */
+  --width-page: 87.5rem;
+  --space-gutter: clamp(1.25rem, 0.5rem + 4vw, 3.25rem);
+
+  --m-nav-link: #4a4553; /* 8.8:1 */
+
+  /* THREE DELIBERATE DEVIATIONS FROM THE HANDOFF, all in the same direction.
+     Measured on the cream ground, the specced values are:
+
+       stat        #8A8272  3.62:1   (stats strip, 12px)
+       faintest    #A39B8B  2.62:1   (calendar hour rail, 11px)
+       placeholder #9A9382  2.91:1   (search field)
+
+     All three carry real text at small sizes, and all three fail WCAG AA,
+     which needs 4.5:1. They are raised to the floor and no further, so the
+     hierarchy the handoff drew survives: these stay visibly lighter than the
+     #6B6558 muted label above them (5.50:1), just not invisibly so.
+
+     The fills are untouched — the amber bar at 2.30:1 on cream is a fill, not
+     text, and the same amber carries the band's label at 7.5:1. */
+  --m-faintest: #787060; /* was #A39B8B — 4.66:1 */
+  --m-placeholder: #787060; /* was #9A9382 — 4.66:1 */
+  --m-stat: #787060; /* was #8A8272 — 4.66:1 */
+
+  /* The band. `--m-band` sits behind the image and is what makes the overlay
+     legible before, and without, one. */
+  --m-band: #16151a;
+  --m-scrim: linear-gradient(
+    90deg,
+    rgba(20, 17, 26, 0.86) 0%,
+    rgba(20, 17, 26, 0.58) 52%,
+    rgba(20, 17, 26, 0.22) 100%
+  );
+  --m-on-dark: #fcf9f1;
+  --m-on-dark-muted: rgba(252, 249, 241, 0.82);
+  --m-on-dark-faint: rgba(252, 249, 241, 0.66);
+  --m-glass: rgba(252, 249, 241, 0.12);
+  --m-glass-border: rgba(252, 249, 241, 0.24);
+
+  /* Archivo for display and UI, Plex Mono for labels — the app keeps
+     Bricolage and Plex Sans. Re-pointing the shared token names means every
+     `font-display` / `font-ui` utility inside this subtree follows, with no
+     component needing to know which surface it is on. */
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-ui: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-label: var(--font-plex-mono), ui-monospace, monospace;
+
+  --background: var(--m-canvas);
+  --foreground: var(--m-ink);
+  --card: var(--m-surface);
+  --card-foreground: var(--m-ink);
+  --popover: var(--m-surface);
+  --popover-foreground: var(--m-ink);
+
+  --primary: var(--m-brand);
+  --primary-foreground: var(--m-brand-ink);
+  --secondary: var(--m-muted);
+  --secondary-foreground: var(--m-ink);
+
+  --muted: var(--m-muted);
+  --muted-foreground: var(--m-ink-muted);
+  --accent: var(--m-pine-wash);
+  --accent-foreground: var(--m-pine);
+
+  --destructive: oklch(52% 0.19 27);
+  --border: var(--m-rule);
+  --input: var(--m-rule-strong);
+  --ring: var(--m-focus);
+
+  --radius: var(--radius-m);
+
+  background-color: var(--m-canvas);
+  color: var(--m-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-m-body);
+  line-height: var(--leading-body);
+}
+
+/* ==========================================================================
+   The app theme.
+
+   The other half of the hybrid: same base palette, cooler and denser. Body
+   copy is the utility face rather than the serif, the radius is tighter, and
+   the type scale is fixed rather than fluid — an interface holding a table of
+   times should not resize itself as the window moves.
+
+   APPLIED IN EXACTLY ONE PLACE: src/app/(app)/layout.tsx. Never on the root
+   <body>, never on a page, never on a component. A route joins this scale by
+   moving into the (app) route group, which means the file tree alone answers
+   "what is themed?". Dashboards are queued for that move in a later pass.
+   ========================================================================== */
+.theme-app {
+  --background: var(--a-canvas);
+  --foreground: var(--a-ink);
+  --card: var(--a-surface);
+  --card-foreground: var(--a-ink);
+  --popover: var(--a-surface);
+  --popover-foreground: var(--a-ink);
+
+  --primary: var(--a-brand);
+  --primary-foreground: var(--a-brand-ink);
+  --secondary: var(--a-muted);
+  --secondary-foreground: var(--a-ink);
+
+  --muted: var(--a-muted);
+  --muted-foreground: var(--a-ink-muted);
+  --accent: var(--a-pine-wash);
+  --accent-foreground: var(--a-pine);
+
+  --destructive: oklch(52% 0.19 27);
+  --border: var(--a-rule);
+  --input: var(--a-rule-strong);
+  --ring: var(--a-focus);
+
+  --radius: var(--radius-a);
+
+  /* The ribbon follows the surface it is on. */
+  --ribbon-mark: var(--a-honey);
+  --ribbon-rule: var(--a-rule);
+  --ribbon-label: var(--a-ink-faint);
+  --ribbon-today: var(--a-brand);
+  --ribbon-track: var(--a-muted);
+  --ribbon-axis: var(--a-ink-faint);
+
+  background-color: var(--a-canvas);
+  color: var(--a-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-a-body);
+  line-height: var(--leading-ui);
+}
+
+/* ==========================================================================
+   The ribbon tuning in.
+
+   The hero's marks arrive in chronological order, left to right, under the
+   orchestrated hero sequence in motion.tsx. This is CSS rather than Framer
+   Motion for one reason: there are around a hundred and forty marks, and
+   mounting a hundred and forty client components to fade each one in would
+   cost more than the whole rest of the page. The delay per mark is computed on
+   the server and handed over as --mark-delay.
+
+   `backwards` matters: without it a mark is visible at full opacity until its
+   delay elapses, which is the opposite of the intended effect.
+   ========================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ribbon-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-50% + 3px));
+    }
+    to {
+      opacity: 1;
+      transform: translateY(-50%);
+    }
+  }
+
+  .ribbon-mark-animated {
+    animation: ribbon-in 260ms var(--ease-soft) backwards;
+    animation-delay: var(--mark-delay, 0ms);
+  }
+}
+
+/* Numbers are the utility face everywhere, at both scales. Applied by class
+   rather than by element so a price inside a serif paragraph can opt in
+   without the paragraph changing face. */
+.tnum {
+  font-family: var(--font-ui);
+  font-feature-settings: var(--font-feature-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Tailwind bindings.
+
+   `inline` so the utilities resolve to the var() references above rather than
+   snapshotting their values — which is what lets .theme-marketing and .dark
+   re-point a token and have every utility follow.
+   ========================================================================== */
+@theme inline {
+  --color-m-canvas: var(--m-canvas);
+  --color-m-surface: var(--m-surface);
+  --color-m-ink: var(--m-ink);
+  --color-m-ink-muted: var(--m-ink-muted);
+  --color-m-ink-faint: var(--m-ink-faint);
+  --color-m-rule: var(--m-rule);
+  --color-m-rule-strong: var(--m-rule-strong);
+  --color-m-brand: var(--m-brand);
+  --color-m-brand-hover: var(--m-brand-hover);
+  --color-m-brand-ink: var(--m-brand-ink);
+  --color-m-brand-ink-muted: var(--m-brand-ink-muted);
+  --color-m-honey: var(--m-honey);
+  --color-m-honey-spent: var(--m-honey-spent);
+  --color-m-pine: var(--m-pine);
+  --color-m-pine-wash: var(--m-pine-wash);
+  --color-m-focus: var(--m-focus);
+
+  --color-a-canvas: var(--a-canvas);
+  --color-a-surface: var(--a-surface);
+  --color-a-ink: var(--a-ink);
+  --color-a-ink-muted: var(--a-ink-muted);
+  --color-a-ink-faint: var(--a-ink-faint);
+  --color-a-rule: var(--a-rule);
+  --color-a-rule-strong: var(--a-rule-strong);
+  --color-a-brand: var(--a-brand);
+  --color-a-brand-hover: var(--a-brand-hover);
+  --color-a-brand-ink: var(--a-brand-ink);
+  --color-a-honey: var(--a-honey);
+  --color-a-honey-spent: var(--a-honey-spent);
+  --color-a-pine: var(--a-pine);
+  --color-a-pine-wash: var(--a-pine-wash);
+  --color-a-muted: var(--a-muted);
+  --color-a-brand-ink-muted: var(--a-brand-ink-muted);
+  --color-a-focus: var(--a-focus);
+
+  --color-m-surface-2: var(--m-surface-2);
+  --color-m-honey-ink: var(--m-honey-ink);
+  --color-m-honey-ink-strong: var(--m-honey-ink-strong);
+  --color-m-nav-link: var(--m-nav-link);
+  --color-m-faintest: var(--m-faintest);
+  --color-m-placeholder: var(--m-placeholder);
+  --color-m-stat: var(--m-stat);
+  --color-m-band: var(--m-band);
+  --color-m-on-dark: var(--m-on-dark);
+  --color-m-on-dark-muted: var(--m-on-dark-muted);
+  --color-m-on-dark-faint: var(--m-on-dark-faint);
+  --color-m-glass: var(--m-glass);
+  --color-m-glass-border: var(--m-glass-border);
+
+  --font-label: var(--font-label);
+
+  /* Scale-agnostic. See section 3b — these follow whichever theme wraps them,
+     which is what lets one ribbon component serve both. */
+  --color-ribbon-mark: var(--ribbon-mark);
+  --color-ribbon-rule: var(--ribbon-rule);
+  --color-ribbon-label: var(--ribbon-label);
+  --color-ribbon-today: var(--ribbon-today);
+  --color-ribbon-track: var(--ribbon-track);
+  --color-ribbon-axis: var(--ribbon-axis);
+
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-ui: var(--font-ui);
+
+  --text-m-display: var(--text-m-display);
+  --text-m-display--line-height: var(--leading-display);
+  --text-m-display--letter-spacing: var(--tracking-display);
+  --text-m-title: var(--text-m-title);
+  --text-m-title--line-height: var(--leading-title);
+  --text-m-title--letter-spacing: var(--tracking-title);
+  --text-m-lead: var(--text-m-lead);
+  --text-m-lead--line-height: 1.45;
+  --text-m-body: var(--text-m-body);
+  --text-m-body--line-height: var(--leading-body);
+  --text-m-ui: var(--text-m-ui);
+  --text-m-ui--line-height: var(--leading-ui);
+  --text-m-caption: var(--text-m-caption);
+  --text-m-caption--line-height: 1.4;
+
+  --text-a-display: var(--text-a-display);
+  --text-a-display--line-height: var(--leading-display);
+  --text-a-display--letter-spacing: var(--tracking-display);
+  --text-a-title: var(--text-a-title);
+  --text-a-title--line-height: var(--leading-title);
+  --text-a-lead: var(--text-a-lead);
+  --text-a-lead--line-height: 1.45;
+  --text-a-body: var(--text-a-body);
+  --text-a-body--line-height: var(--leading-body);
+  --text-a-ui: var(--text-a-ui);
+  --text-a-ui--line-height: var(--leading-ui);
+  --text-a-caption: var(--text-a-caption);
+  --text-a-caption--line-height: 1.4;
+
+  --tracking-label: var(--tracking-label);
+
+  --radius-m: var(--radius-m);
+  --radius-a: var(--radius-a);
+
+  --spacing-section: var(--space-section);
+  --spacing-gutter: var(--space-gutter);
+  --container-page: var(--width-page);
+  --container-prose: var(--width-prose);
+
+  --ease-soft: var(--ease-soft);
+}
+
+/* Not `inline`: this one sets a value rather than aliasing a variable.
+   0.25rem = 4px is Tailwind's default and the grid the design plan is drawn
+   on. Stated so it cannot drift out from under the layout. */
+@theme {
+  --spacing: 0.25rem;
+}

@@ -2,6 +2,16 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* The Phase 3 design tokens. Imported after shadcn so its `@theme inline`
+   block can extend the same theme namespace.
+
+   Everything below this import is Phase 0-2 and is deliberately left alone:
+   the shadcn semantic values in `:root` and `.dark` are what every /dashboard
+   and /instructors route currently renders with, and tokens.css re-points
+   them only inside `.theme-marketing`. Adopting the app scale app-wide is a
+   later, explicit change. */
+@import "./tokens.css";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
