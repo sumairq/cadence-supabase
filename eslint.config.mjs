@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Design handoff: reference prototypes, not source. image-slot.js is
+    // explicitly prototype-only ("Do not ship it"), and the .dc.html files are
+    // a design-tool format meant to be read, not compiled.
+    "design_handoff_cadence_header/**",
   ]),
 ]);
 
