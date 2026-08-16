@@ -1,0 +1,17 @@
+-- Cadence Phase 2 — pre-migration data fix.
+--
+-- This migration exists purely for ORDERING. The next migration extends
+-- instructors_publishable_check with `AND charges_enabled`, and Postgres
+-- validates a new CHECK against every existing row. Nine seeded listings are
+-- currently published with no Stripe account at all, so that ALTER TABLE would
+-- fail outright unless the data is made consistent first.
+--
+-- It cannot be folded into the next migration: drizzle-kit emits ADD COLUMN and
+-- ADD CONSTRAINT as one generated unit, with nowhere to slip an UPDATE between
+-- them.
+--
+-- Consequence, stated plainly: the directory is EMPTY from here until Connect
+-- onboarding lands in checkpoint 3 and instructors re-publish with charges
+-- enabled. That is the brief's rule ("cannot be published until
+-- charges_enabled is true") applied to data that predates it, not a regression.
+UPDATE "public"."instructors" SET "is_published" = false WHERE "is_published";
