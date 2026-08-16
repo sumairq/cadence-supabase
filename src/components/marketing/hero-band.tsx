@@ -5,33 +5,42 @@
  * the "next opening" card sitting on top of it. Depth on this page comes from
  * the band and its scrim; there are no shadows anywhere in the design.
  *
- * ---------------------------------------------------------------------------
- * There is no photograph yet
- * ---------------------------------------------------------------------------
- * The handoff ships no production image — "supply a licensed wide photo
- * (≥2400px wide, low contrast, subject right-weighted)" — and one cannot be
- * invented. So this renders the band exactly as the handoff specifies it should
- * behave before an image loads: the `--m-band` base with the scrim over it.
- * That is a designed state, not a placeholder, which is why nothing here draws
- * a grey box or the word "image".
- *
- * Dropping the real photo in is a one-line change: give BAND_IMAGE a src. The
- * scrim, the overlay and the base colour are already correct underneath it.
- *
  * The scrim runs dark-to-light left-to-right precisely because the art
  * direction asks for a subject weighted right — the left stays quiet so the
  * search block on top of it stays legible.
  */
+import Image from "next/image";
 import type { ReactNode } from "react";
 
 /**
- * The band photograph. `null` until a licensed image exists.
+ * The band photograph.
  *
- * When one does: `{ src: "/hero-band.jpg", alt: "" }` — alt stays empty
- * because the band is decorative. Every fact it carries (who is free, when,
- * for how much) is in the text on top of it and in the calendar below.
+ * Photo: Andrey K (@anamnesis33) on Unsplash, free under the Unsplash License
+ * (commercial use, no permission or attribution required — credited here
+ * because it costs nothing and is the decent thing to do).
+ * https://unsplash.com/photos/aOLDCqOEFDo
+ *
+ * Chosen against the handoff's art direction — "a wide, low-contrast photo of
+ * a lesson in progress, subject weighted to the right so the left side stays
+ * quiet under the scrim" — with one extra constraint of our own: NO LEGIBLE
+ * FACES. `monogram.tsx` refuses to put stock portraits on seeded instructors
+ * because that would read as a claim about real people. A hero photograph is
+ * decorative rather than evidential, but a pair of recognisable faces on the
+ * landing page still implies "these are our users". Both people here are seen
+ * from behind, so the picture shows the act of being taught without asserting
+ * anything about who is doing it.
+ *
+ * Stored pre-cropped at 2400×900 (2.67:1) rather than at the source's native
+ * ratio. The band is 340px tall at every width, so anything taller than this
+ * is pixels `object-cover` would only throw away; 900px still leaves enough
+ * vertical latitude that the hard horizontal crop at 375px lands on the hands
+ * rather than on a shoulder.
+ *
+ * `alt` stays empty because the band is decorative. Every fact it carries —
+ * who is free, when, for how much — is in the text on top of it and in the
+ * calendar below.
  */
-const BAND_IMAGE: { src: string; alt: string } | null = null;
+const BAND_IMAGE = { src: "/hero-band.jpg", alt: "" } as const;
 
 export function HeroBand({ children }: { children: ReactNode }) {
   return (
@@ -39,14 +48,25 @@ export function HeroBand({ children }: { children: ReactNode }) {
       aria-label="Search instructors"
       className="relative h-[340px] w-full overflow-hidden bg-m-band"
     >
-      {BAND_IMAGE && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={BAND_IMAGE.src}
-          alt={BAND_IMAGE.alt}
-          className="absolute inset-0 size-full object-cover"
-        />
-      )}
+      {/* `priority` because this is the largest thing above the fold: left to
+          lazy-load it becomes the LCP element and arrives late. `sizes` is
+          100vw because the band is full-bleed at every breakpoint — without
+          it next/image would assume the layout width and serve a source too
+          small for a wide display.
+
+          No `placeholder="blur"`: the handoff already specifies what the band
+          looks like before the image lands ("must load with a #16151A
+          background behind it so the overlay text is legible before/without
+          the image"), and `bg-m-band` on the section is exactly that. A blur
+          placeholder would replace a designed state with a smeared one. */}
+      <Image
+        src={BAND_IMAGE.src}
+        alt={BAND_IMAGE.alt}
+        fill
+        priority
+        sizes="100vw"
+        className="object-cover"
+      />
 
       {/* The scrim. Click-through so it never intercepts the search field. */}
       <div
