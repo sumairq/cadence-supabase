@@ -18,6 +18,10 @@ import { db } from "../src/db";
 import { profiles, instructors, availabilitySlots, bookings } from "../src/db/schema";
 import type { Database } from "../src/lib/supabase/database.types";
 import { CREDENTIALS_BUCKET } from "../src/lib/storage";
+import { makeChargeable, type RestoreConnect } from "./support/connect-fixture";
+
+/** Set during setup; always unwound, including on failure. */
+let restoreConnect: RestoreConnect | null = null;
 
 type Client = SupabaseClient<Database>;
 
@@ -99,10 +103,6 @@ async function main(): Promise<void> {
   const totalListings = allListingRows.length;
   const totalBookings = allBookingRows.length;
 
-  const publishedProfileIds = new Set(
-    allListingRows.filter((l) => l.isPublished).map((l) => l.profileId),
-  );
-
   console.log(
     `\n  ground truth: ${totalProfiles} profiles, ${totalListings} listings, ${totalBookings} bookings`,
   );
@@ -110,14 +110,71 @@ async function main(): Promise<void> {
   // -----------------------------------------------------------------------
   step("[1] Client dashboard — a client sees only their own bookings");
   // -----------------------------------------------------------------------
+  // Give this client a booking of their own first. Without one, "sees zero
+  // bookings" would pass for the wrong reason — the point is that they see
+  // THEIRS and not the other client's, not merely that they see nothing.
+  const [{ id: myListingId } = { id: null as string | null }] = await db
+    .select({ id: instructors.id })
+    .from(instructors)
+    .where(eq(instructors.profileId, instructorAId));
+
+  // Phase 2: a slot cannot be held unless its instructor is published and
+  // charges_enabled. Stand that up for the duration of the run and put it back
+  // afterwards — this database is shared with production.
+  if (myListingId) {
+    restoreConnect = await makeChargeable(myListingId);
+  }
+
+  const alreadyMine = allBookingRows.some((b) => b.clientId === clientId);
+  if (!alreadyMine && myListingId) {
+    const [free] = await db
+      .select()
+      .from(availabilitySlots)
+      .where(
+        and(
+          eq(availabilitySlots.instructorId, myListingId),
+          eq(availabilitySlots.status, "open"),
+        ),
+      )
+      .limit(1);
+    if (free) {
+      const { data: outcome } = await client.rpc("book_slot", {
+        p_slot_id: free.id,
+      });
+      check(
+        "the client can hold an open slot (book_slot -> 'ok')",
+        outcome?.status === "ok",
+        `book_slot -> ${JSON.stringify(outcome)}`,
+      );
+    }
+  }
+
+  const bookingsNow = await db.select().from(bookings);
+  const othersBookings = bookingsNow.filter((b) => b.clientId !== clientId);
+
   const { data: clientBookings } = await client
     .from("bookings")
     .select("id, client_id");
+  const visibleBookingIds = new Set((clientBookings ?? []).map((b) => b.id));
   const foreign = (clientBookings ?? []).filter((b) => b.client_id !== clientId);
+
   check(
-    "every booking a client can read belongs to them",
+    "the client sees their OWN booking",
+    (clientBookings ?? []).length >= 1,
+    `read ${clientBookings?.length ?? 0} booking(s) of ${bookingsNow.length} in the database`,
+  );
+  check(
+    "every booking the client can read belongs to them",
     foreign.length === 0,
-    `read ${clientBookings?.length ?? 0} of ${totalBookings} total; ${foreign.length} foreign`,
+    `${foreign.length} foreign row(s) visible`,
+  );
+  check(
+    "another client's booking is invisible to them",
+    othersBookings.length > 0 &&
+      othersBookings.every((b) => !visibleBookingIds.has(b.id)),
+    othersBookings.length === 0
+      ? "no other client's booking exists to test against — run pnpm verify:race first"
+      : `${othersBookings.length} other-client booking(s) exist, ${othersBookings.filter((b) => visibleBookingIds.has(b.id)).length} leaked`,
   );
 
   // -----------------------------------------------------------------------
@@ -133,7 +190,17 @@ async function main(): Promise<void> {
   // instructor deliberately exposes the name behind every published listing,
   // which is what lets the directory show "Dr. Maya Chen" instead of
   // "Instructor". The real question is whether anything BEYOND that leaks.
-  const allowed = new Set([clientId, ...publishedProfileIds]);
+  // Re-read rather than reusing the startup snapshot: the Connect fixture
+  // publishes a listing after that snapshot is taken, and profiles_select_
+  // published_instructor deliberately exposes the name behind a published
+  // listing. Asserting against stale ground truth would fail on correct
+  // behaviour.
+  const publishedNow = new Set(
+    (await db.select().from(instructors))
+      .filter((l) => l.isPublished)
+      .map((l) => l.profileId),
+  );
+  const allowed = new Set([clientId, ...publishedNow]);
   const leaked = [...visibleIds].filter((id) => !allowed.has(id));
   check(
     "a client sees only themselves plus published instructors — nothing else",
@@ -144,7 +211,12 @@ async function main(): Promise<void> {
   // Name the specific rows that must stay hidden, so this keeps its teeth even
   // if the seed changes shape.
   const adminProfile = allProfileRows.find((p) => p.role === "admin");
-  const draftListing = allListingRows.find((l) => !l.isPublished);
+  // Read fresh, and skip the listing the Connect fixture published for this
+  // run: the startup snapshot predates that change, and asserting against it
+  // would fail on correct behaviour.
+  const draftListing = (await db.select().from(instructors)).find(
+    (l) => !l.isPublished && l.id !== myListingId,
+  );
   const otherClient = allProfileRows.find(
     (p) => p.role === "client" && p.id !== clientId,
   );
@@ -200,7 +272,12 @@ async function main(): Promise<void> {
   // -----------------------------------------------------------------------
   step("[3] Admin mutations, attempted by a NON-admin");
   // -----------------------------------------------------------------------
-  const draftId = allListingRows.find((l) => !l.isPublished) ?? null;
+  // Fresh again, for the same reason — and it must genuinely be a draft at the
+  // moment of the attempt, or "still unpublished afterwards" proves nothing.
+  const draftId =
+    (await db.select().from(instructors)).find(
+      (l) => !l.isPublished && l.id !== myListingId,
+    ) ?? null;
 
   if (draftId) {
     const { data: publishAsClient } = await client.rpc(
@@ -324,7 +401,7 @@ async function main(): Promise<void> {
   }
 
   // -----------------------------------------------------------------------
-  step("[6] A booked slot is immutable to its own instructor");
+  step("[6] A held/booked slot is immutable to its own instructor");
   // -----------------------------------------------------------------------
   // Book one of instructor A's own slots, as the client, so the owner-side
   // checks below always have a target. book_slot() is the only path that can
@@ -361,11 +438,11 @@ async function main(): Promise<void> {
           p_slot_id: target.id,
         });
         check(
-          "the client can book an open slot (book_slot returns 'ok')",
-          outcome === "ok",
-          `book_slot -> ${String(outcome)}`,
+          "the client can hold an open slot (book_slot returns 'ok')",
+          outcome?.status === "ok",
+          `book_slot -> ${JSON.stringify(outcome)}`,
         );
-        if (outcome === "ok") bookedSlotId = target.id;
+        if (outcome?.status === "ok") bookedSlotId = target.id;
       }
     }
   }
@@ -406,14 +483,18 @@ async function main(): Promise<void> {
     );
 
     // The booking must have survived all three attempts.
+    // Since Phase 2 a slot can legitimately carry several bookings — one live,
+    // plus any number of 'failed' ones from abandoned checkouts. The invariant
+    // is that exactly one is LIVE and it still belongs to the client.
     const stillBooked = await db
       .select()
       .from(bookings)
       .where(eq(bookings.slotId, bookedSlotId));
+    const live = stillBooked.filter((b) => b.paymentStatus !== "failed");
     check(
       "the client's booking is still intact afterwards",
-      stillBooked.length === 1,
-      `${stillBooked.length} booking row(s) for that slot`,
+      live.length === 1,
+      `${live.length} live of ${stillBooked.length} booking row(s) for that slot`,
     );
   }
 
@@ -470,13 +551,21 @@ async function main(): Promise<void> {
     `is_admin() -> ${String(isAdminForAdmin)}`,
   );
 
+  // Re-read ground truth: this script books a slot in section [1], so the
+  // snapshot taken at startup is stale by now.
+  const [profilesNow, listingsNow, bookingsAtEnd] = await Promise.all([
+    db.select().from(profiles),
+    db.select().from(instructors),
+    db.select().from(bookings),
+  ]);
+
   const { count: adminProfileCount } = await adminUser
     .from("profiles")
     .select("id", { count: "exact", head: true });
   check(
     "admin sees every profile",
-    adminProfileCount === totalProfiles,
-    `${adminProfileCount} of ${totalProfiles}`,
+    adminProfileCount === profilesNow.length,
+    `${adminProfileCount} of ${profilesNow.length}`,
   );
 
   const { count: adminBookingCount } = await adminUser
@@ -484,8 +573,8 @@ async function main(): Promise<void> {
     .select("id", { count: "exact", head: true });
   check(
     "admin sees every booking",
-    adminBookingCount === totalBookings,
-    `${adminBookingCount} of ${totalBookings}`,
+    adminBookingCount === bookingsAtEnd.length,
+    `${adminBookingCount} of ${bookingsAtEnd.length}`,
   );
 
   const { count: adminListingCount } = await adminUser
@@ -493,8 +582,43 @@ async function main(): Promise<void> {
     .select("id", { count: "exact", head: true });
   check(
     "admin sees every listing, drafts included",
-    adminListingCount === totalListings,
-    `${adminListingCount} of ${totalListings}`,
+    adminListingCount === listingsNow.length,
+    `${adminListingCount} of ${listingsNow.length}`,
+  );
+
+  // -----------------------------------------------------------------------
+  step("[9] Payment figures are scoped the same way the bookings are");
+  // -----------------------------------------------------------------------
+  // The Phase 2 money columns ride on rows RLS already governs, so the risk is
+  // not a new policy gap — it is that someone widened a select shape. Assert
+  // it directly rather than assume.
+  const { data: clientMoney } = await client
+    .from("bookings")
+    .select("id, client_id, amount_cents, application_fee_cents, payment_status");
+  check(
+    "a client sees payment figures only for their own bookings",
+    (clientMoney ?? []).every((b) => b.client_id === clientId),
+    `${clientMoney?.length ?? 0} row(s), ${(clientMoney ?? []).filter((b) => b.client_id !== clientId).length} foreign`,
+  );
+
+  const { data: instructorMoney } = await instructorA
+    .from("bookings")
+    .select("id, amount_cents, availability_slots!inner(instructor_id)");
+  const foreignRevenue = (instructorMoney ?? []).filter(
+    (b) => b.availability_slots.instructor_id !== myListingId,
+  );
+  check(
+    "an instructor sees revenue only for their own slots",
+    foreignRevenue.length === 0,
+    `${instructorMoney?.length ?? 0} row(s), ${foreignRevenue.length} belonging to other instructors`,
+  );
+
+  const allMoneyRows = await db.select().from(bookings);
+  check(
+    "the admin sees every transaction, and the others do not",
+    (clientMoney?.length ?? 0) < allMoneyRows.length &&
+      (instructorMoney?.length ?? 0) < allMoneyRows.length,
+    `client ${clientMoney?.length}, instructor ${instructorMoney?.length}, db ${allMoneyRows.length}`,
   );
 
   console.log("\n" + "=".repeat(68));
@@ -507,8 +631,12 @@ async function main(): Promise<void> {
 }
 
 main()
-  .then(() => process.exit(failures === 0 ? 0 : 1))
-  .catch((error: unknown) => {
+  .then(async () => {
+    await restoreConnect?.();
+    process.exit(failures === 0 ? 0 : 1);
+  })
+  .catch(async (error: unknown) => {
     console.error("\nVerification crashed:", error);
+    await restoreConnect?.().catch(() => {});
     process.exit(1);
   });

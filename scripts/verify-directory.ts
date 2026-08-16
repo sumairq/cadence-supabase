@@ -19,6 +19,15 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../src/lib/supabase/database.types";
 import { PAGE_SIZE } from "../src/lib/directory";
+import {
+  publishSeededDirectory,
+  type RestoreConnect,
+} from "./support/connect-fixture";
+import { db } from "../src/db";
+import { sql } from "drizzle-orm";
+
+/** Set during setup; always unwound, including on failure. */
+let restoreConnect: RestoreConnect | null = null;
 
 type Client = SupabaseClient<Database>;
 
@@ -136,6 +145,11 @@ async function main(): Promise<void> {
   console.log("PHASE 1 CP4 — directory filtering happens in Postgres");
   console.log("=".repeat(68));
 
+  // Since Phase 2 a listing cannot be published unless its instructor is
+  // Connect-ready, so a seeded database has an empty directory until CP3.
+  // Publish the seed's intended set for this run only.
+  restoreConnect = await publishSeededDirectory();
+
   const client = await signIn("alice@cadence.dev");
 
   const { data: categoryRows, error: categoryError } = await client
@@ -146,14 +160,27 @@ async function main(): Promise<void> {
     (categoryRows ?? []).map((c) => [c.slug, c.id]),
   );
 
+  // Expectations are derived from the database, not written down here. The
+  // seed grew in Phase 3 and will grow again; an assertion that hardcodes "9"
+  // starts failing for a reason that has nothing to do with what it tests.
+  // What matters is that PostgREST's count equals what Postgres holds.
+  const [truth] = await db.execute<{ live: number; in_band: number }>(sql`
+    SELECT
+      count(*) FILTER (WHERE is_published AND charges_enabled)        AS live,
+      count(*) FILTER (WHERE is_published AND charges_enabled
+                         AND hourly_rate_cents BETWEEN 4500 AND 8000) AS in_band
+      FROM public.instructors`);
+  const liveCount = Number(truth?.live ?? 0);
+  const inBandCount = Number(truth?.in_band ?? 0);
+
   // -----------------------------------------------------------------------
   step("[1] Baseline — published listings only");
   // -----------------------------------------------------------------------
   const all = await runDirectoryQuery(client, categoryIdBySlug, {});
   check(
-    "9 published instructors are visible",
-    all.count === 9,
-    `count=${all.count}`,
+    "every live listing is visible and nothing else",
+    all.count === liveCount && liveCount > 0,
+    `count=${all.count}, the database holds ${liveCount} live listing(s)`,
   );
   check(
     "the unpublished listing never appears",
@@ -179,7 +206,11 @@ async function main(): Promise<void> {
     },
     { label: "lang=Spanish", filters: { language: "Spanish" }, expect: 1 },
     { label: "lang=German", filters: { language: "German" }, expect: 1 },
-    { label: "price 4500–8000c", filters: { minCents: 4500, maxCents: 8000 }, expect: 4 },
+    {
+      label: "price 4500–8000c",
+      filters: { minCents: 4500, maxCents: 8000 },
+      expect: inBandCount,
+    },
     { label: "price >= 18000c", filters: { minCents: 18000 }, expect: 2 },
     {
       label: "q=piano (matches a headline)",
@@ -231,10 +262,12 @@ async function main(): Promise<void> {
   const page1 = await runDirectoryQuery(client, categoryIdBySlug, { page: 1 });
   const page2 = await runDirectoryQuery(client, categoryIdBySlug, { page: 2 });
 
+  const expectedPage2 = Math.min(PAGE_SIZE, Math.max(0, liveCount - PAGE_SIZE));
   check(
-    "page 1 holds PAGE_SIZE rows, page 2 holds the remainder",
-    page1.rowsTransferred === 6 && page2.rowsTransferred === 3,
-    `page1=${page1.rowsTransferred}, page2=${page2.rowsTransferred}, total=${page1.count}`,
+    "page 1 holds PAGE_SIZE rows, page 2 holds the next PAGE_SIZE or the remainder",
+    page1.rowsTransferred === PAGE_SIZE &&
+      page2.rowsTransferred === expectedPage2,
+    `page1=${page1.rowsTransferred}, page2=${page2.rowsTransferred} (expected ${expectedPage2}), total=${page1.count}`,
   );
   check(
     "the two pages do not overlap",
@@ -293,6 +326,45 @@ async function main(): Promise<void> {
     `returned ${(inesRow ?? []).length} row(s)`,
   );
 
+  // -----------------------------------------------------------------------
+  step("[7] An instructor without charges_enabled cannot reach the directory");
+  // -----------------------------------------------------------------------
+  // The strongest form of this acceptance criterion is not "the query filters
+  // it out" but "the row cannot exist". instructors_publishable_check makes
+  // published-without-charges unrepresentable, so there is no state for a
+  // forgotten WHERE clause to leak. Attempted here as the table OWNER — the
+  // most privileged writer there is — so the failure is the constraint, not a
+  // missing grant or a policy.
+  let violation = "UPDATE SUCCEEDED";
+  try {
+    await db.execute(sql`
+      UPDATE public.instructors
+         SET is_published = true, charges_enabled = false
+       WHERE id = (SELECT id FROM public.instructors LIMIT 1)`);
+  } catch (error) {
+    // Drizzle wraps driver errors, so the SQLSTATE lives on the cause, not on
+    // the thrown error itself.
+    const cause = (error as { cause?: { code?: string } }).cause;
+    violation =
+      cause?.code ?? (error as { code?: string }).code ?? String(error);
+  }
+  check(
+    "published + charges_enabled=false is rejected by the CHECK (23514)",
+    violation === "23514",
+    `postgres said: ${violation}`,
+  );
+
+  // And the policy independently refuses to serve such a row, which is what
+  // would still hold if that constraint were ever relaxed.
+  const policyDef = await db.execute<{ qual: string }>(sql`
+    SELECT qual FROM pg_policies
+     WHERE tablename = 'instructors' AND policyname = 'instructors_select_published'`);
+  check(
+    "instructors_select_published requires charges_enabled too",
+    (policyDef[0]?.qual ?? "").includes("charges_enabled"),
+    `USING (${policyDef[0]?.qual ?? "policy missing"})`,
+  );
+
   console.log("\n" + "=".repeat(68));
   console.log(
     failures === 0
@@ -303,8 +375,12 @@ async function main(): Promise<void> {
 }
 
 main()
-  .then(() => process.exit(failures === 0 ? 0 : 1))
-  .catch((error: unknown) => {
+  .then(async () => {
+    await restoreConnect?.();
+    process.exit(failures === 0 ? 0 : 1);
+  })
+  .catch(async (error: unknown) => {
     console.error("\nVerification crashed:", error);
+    await restoreConnect?.().catch(() => {});
     process.exit(1);
   });
