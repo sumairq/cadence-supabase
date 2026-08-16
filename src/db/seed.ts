@@ -1,21 +1,55 @@
 /**
  * Seed: a published instructor directory with enough variety that every filter
- * and pagination itself actually do something.
+ * and pagination itself actually do something — and, from Phase 3, enough
+ * spread that the marketing page has real people, real categories and a real
+ * fortnight of availability to render.
  *
  * Uses the SECRET key (admin) and the pooled Postgres connection, both of which
  * bypass RLS — and, being the table owner, the column grants too. That is how
- * this script can set `is_published` and `role` at all, neither of which any
- * `authenticated` user may write. It is trusted setup, NOT the booking path.
- * Nothing in `src/app` may import this file.
+ * this script can set `is_published`, `role` and `charges_enabled` at all, none
+ * of which any `authenticated` user may write. It is trusted setup, NOT the
+ * booking path. Nothing in `src/app` may import this file.
  *
  * Run: pnpm db:seed   (idempotent — safe to re-run to reset the demo)
  */
 import { createClient } from "@supabase/supabase-js";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 import { db } from "./index";
-import { profiles, instructors, availabilitySlots, categories } from "./schema";
+import {
+  profiles,
+  instructors,
+  availabilitySlots,
+  bookings,
+  categories,
+} from "./schema";
 
 const PASSWORD = "cadence-demo-1234";
+
+/**
+ * The weekly shape of an instructor's calendar.
+ *
+ * This is the reason the availability ribbon is worth building: a strip whose
+ * vertical axis is the clock only says something if different people teach at
+ * different times. Seeding everyone at 15:00 would render twelve identical
+ * ribbons and prove nothing.
+ *
+ * `days` are ISO weekday numbers (1 = Monday). `hours` are UTC starts.
+ */
+type Shape = {
+  readonly days: readonly number[];
+  readonly hours: readonly number[];
+};
+
+const SHAPES = {
+  earlyBird: { days: [1, 2, 3, 4, 5], hours: [7, 8, 9] },
+  morning: { days: [1, 3, 5], hours: [9, 10, 11] },
+  midday: { days: [2, 4], hours: [11, 12, 13, 14] },
+  afternoon: { days: [1, 2, 3, 4], hours: [14, 15, 16] },
+  evening: { days: [1, 2, 3, 4, 5], hours: [18, 19, 20] },
+  lateEvening: { days: [2, 3, 4], hours: [19, 20, 21] },
+  weekend: { days: [6, 7], hours: [9, 10, 11, 14, 15] },
+  weekendEvening: { days: [5, 6, 7], hours: [16, 17, 18] },
+} as const satisfies Record<string, Shape>;
 
 type SeedInstructor = {
   email: string;
@@ -26,6 +60,7 @@ type SeedInstructor = {
   hourlyRateCents: number;
   languages: string[];
   location: string;
+  shape: Shape;
   /** Unpublished listings exercise the "invisible to clients" policy. */
   published?: boolean;
 };
@@ -33,8 +68,8 @@ type SeedInstructor = {
 /**
  * Rates, languages and categories are spread deliberately: the price filter
  * needs values on both sides of a boundary, the language filter needs
- * overlapping multi-language rows, and two share a category so the category
- * filter narrows rather than isolating.
+ * overlapping multi-language rows, and most categories hold more than one
+ * listing so the category filter narrows rather than isolating.
  */
 const INSTRUCTORS: readonly SeedInstructor[] = [
   {
@@ -46,6 +81,18 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 18000,
     languages: ["English", "Mandarin"],
     location: "Singapore",
+    shape: SHAPES.morning,
+  },
+  {
+    email: "devon@cadence.dev",
+    fullName: "Devon Ashworth",
+    headline: "Frontend performance and accessibility",
+    bio: "We profile your actual app, not a toy one. Rendering cost, bundle size, and the accessibility problems that show up in an audit but not in a browser.",
+    categorySlug: "technology",
+    hourlyRateCents: 13000,
+    languages: ["English"],
+    location: "Manchester",
+    shape: SHAPES.evening,
   },
   {
     email: "tomas@cadence.dev",
@@ -56,6 +103,7 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 6500,
     languages: ["Spanish", "English"],
     location: "Seville",
+    shape: SHAPES.afternoon,
   },
   {
     email: "aiko@cadence.dev",
@@ -66,6 +114,7 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 9000,
     languages: ["Japanese", "English"],
     location: "Kyoto",
+    shape: SHAPES.earlyBird,
   },
   {
     email: "priya@cadence.dev",
@@ -76,6 +125,7 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 4500,
     languages: ["Hindi", "Tamil", "English"],
     location: "Chennai",
+    shape: SHAPES.midday,
   },
   {
     email: "lukas@cadence.dev",
@@ -86,6 +136,7 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 11000,
     languages: ["German", "English"],
     location: "Berlin",
+    shape: SHAPES.lateEvening,
   },
   {
     email: "nadia@cadence.dev",
@@ -96,6 +147,18 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 7500,
     languages: ["English"],
     location: "Lagos",
+    shape: SHAPES.earlyBird,
+  },
+  {
+    email: "yusuf@cadence.dev",
+    fullName: "Yusuf Demir",
+    headline: "Running form and race pacing",
+    bio: "Video gait analysis, then a plan built around the time you actually have. Most people get faster by running slower; we start there.",
+    categorySlug: "fitness",
+    hourlyRateCents: 6000,
+    languages: ["Turkish", "English"],
+    location: "Istanbul",
+    shape: SHAPES.weekend,
   },
   {
     email: "sofia@cadence.dev",
@@ -106,6 +169,7 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 8000,
     languages: ["Italian", "English"],
     location: "Bologna",
+    shape: SHAPES.afternoon,
   },
   {
     email: "marcus@cadence.dev",
@@ -116,6 +180,18 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 25000,
     languages: ["English"],
     location: "London",
+    shape: SHAPES.midday,
+  },
+  {
+    email: "hana@cadence.dev",
+    fullName: "Hana Kowalski",
+    headline: "Moving into product management",
+    bio: "For engineers, designers and analysts making the switch. Portfolio, interview loops, and how to talk about work you did as part of a team.",
+    categorySlug: "business",
+    hourlyRateCents: 14000,
+    languages: ["Polish", "English"],
+    location: "Warsaw",
+    shape: SHAPES.evening,
   },
   {
     email: "yara@cadence.dev",
@@ -126,6 +202,7 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 9500,
     languages: ["Arabic", "French", "English"],
     location: "Beirut",
+    shape: SHAPES.weekendEvening,
   },
   {
     email: "draft@cadence.dev",
@@ -136,6 +213,7 @@ const INSTRUCTORS: readonly SeedInstructor[] = [
     hourlyRateCents: 5000,
     languages: ["Portuguese"],
     location: "Porto",
+    shape: SHAPES.weekend,
     published: false,
   },
 ] as const;
@@ -152,7 +230,8 @@ const PLAIN_USERS = [
   { email: "client@cadence.dev", fullName: "Casey Client", role: "client" },
 ] as const;
 
-const SLOTS_PER_INSTRUCTOR = 5;
+/** How far ahead availability is seeded. The ribbon shows the first 7. */
+const HORIZON_DAYS = 14;
 const SLOT_MINUTES = 60;
 
 function requireEnv(name: string): string {
@@ -168,20 +247,49 @@ const admin = createClient(
 );
 
 /**
- * Slots start tomorrow at 15:00 UTC. `offsetHours` staggers each instructor so
- * the directory does not show ten people all free at the identical minute.
+ * A placeholder Connect account id for a seeded instructor.
+ *
+ * Deliberately not shaped like a real one (`acct_1...`). If any code path ever
+ * hands this to Stripe it fails immediately and loudly, rather than quietly
+ * addressing somebody's actual account. An instructor who has completed real
+ * onboarding keeps the id Stripe gave them — see `main()`.
  */
-function buildSlots(offsetHours: number): { startsAt: Date; endsAt: Date }[] {
-  const base = new Date();
-  base.setUTCDate(base.getUTCDate() + 1);
-  base.setUTCHours(15 + offsetHours, 0, 0, 0);
+function placeholderAccountId(email: string): string {
+  return `acct_seed_${email.split("@")[0]}`;
+}
 
-  return Array.from({ length: SLOTS_PER_INSTRUCTOR }, (_, i) => {
-    const startsAt = new Date(base);
-    startsAt.setUTCDate(base.getUTCDate() + i);
-    const endsAt = new Date(startsAt.getTime() + SLOT_MINUTES * 60_000);
-    return { startsAt, endsAt };
-  });
+/**
+ * Every open, future slot in the next HORIZON_DAYS matching the shape.
+ *
+ * Starts from tomorrow rather than today so a re-seed never produces a slot in
+ * the past few hours, which would be invisible everywhere and look like a bug.
+ */
+function buildSlots(shape: Shape): { startsAt: Date; endsAt: Date }[] {
+  const slots: { startsAt: Date; endsAt: Date }[] = [];
+
+  const day = new Date();
+  day.setUTCHours(0, 0, 0, 0);
+  day.setUTCDate(day.getUTCDate() + 1);
+
+  for (let offset = 0; offset < HORIZON_DAYS; offset += 1) {
+    const date = new Date(day);
+    date.setUTCDate(day.getUTCDate() + offset);
+
+    // getUTCDay() is 0-6 with Sunday at 0; the shapes use ISO 1-7.
+    const isoWeekday = date.getUTCDay() === 0 ? 7 : date.getUTCDay();
+    if (!shape.days.includes(isoWeekday)) continue;
+
+    for (const hour of shape.hours) {
+      const startsAt = new Date(date);
+      startsAt.setUTCHours(hour, 0, 0, 0);
+      slots.push({
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + SLOT_MINUTES * 60_000),
+      });
+    }
+  }
+
+  return slots;
 }
 
 async function findOrCreateUser(seed: {
@@ -208,6 +316,42 @@ async function findOrCreateUser(seed: {
   return data.user.id;
 }
 
+/**
+ * Replaces this instructor's future availability without touching history.
+ *
+ * Only open, future, unbooked slots are cleared. A slot that is held or booked,
+ * or that any booking still points at, survives — deleting it would cascade
+ * away a real booking row and, with it, the evidence of a completed payment.
+ * That also makes re-running safe: the future window is rebuilt from scratch
+ * each time, so slots never accumulate duplicates.
+ */
+async function resetFutureSlots(instructorId: string, shape: Shape): Promise<number> {
+  const bookedSlotIds = (
+    await db.select({ slotId: bookings.slotId }).from(bookings)
+  ).map((row) => row.slotId);
+
+  await db.delete(availabilitySlots).where(
+    and(
+      eq(availabilitySlots.instructorId, instructorId),
+      eq(availabilitySlots.status, "open"),
+      isNull(availabilitySlots.heldUntil),
+      gt(availabilitySlots.startsAt, new Date()),
+      // notInArray with an empty list generates `in ()`, which is invalid SQL.
+      bookedSlotIds.length > 0
+        ? notInArray(availabilitySlots.id, bookedSlotIds)
+        : undefined,
+    ),
+  );
+
+  const rows = buildSlots(shape).map(({ startsAt, endsAt }) => ({
+    instructorId,
+    startsAt,
+    endsAt,
+  }));
+  await db.insert(availabilitySlots).values(rows);
+  return rows.length;
+}
+
 async function main(): Promise<void> {
   console.log("Seeding the Cadence directory...\n");
 
@@ -219,8 +363,9 @@ async function main(): Promise<void> {
   }
 
   const instructorIds: string[] = [];
+  let totalSlots = 0;
 
-  for (const [index, seed] of INSTRUCTORS.entries()) {
+  for (const seed of INSTRUCTORS) {
     const categoryId = categoryIdBySlug.get(seed.categorySlug);
     if (!categoryId) {
       throw new Error(`Unknown category slug: ${seed.categorySlug}`);
@@ -241,7 +386,27 @@ async function main(): Promise<void> {
       );
     }
 
+    const published = seed.published ?? true;
+
+    // A real connected account, if this instructor has actually onboarded.
+    // set_instructor_stripe_account() refuses to re-point an existing link, and
+    // overwriting it here would defeat that rule from the one direction it
+    // cannot see. Whatever Stripe issued wins.
+    const [existing] = await db
+      .select({ stripeAccountId: instructors.stripeAccountId })
+      .from(instructors)
+      .where(eq(instructors.profileId, userId));
+    const stripeAccountId =
+      existing?.stripeAccountId ?? placeholderAccountId(seed.email);
+
     // 3. The listing. UNIQUE(profile_id) makes this a clean upsert.
+    //
+    // charges_enabled and payouts_enabled are Stripe's answer, written in the
+    // running app only by the signature-verified account.updated webhook. No
+    // role holds the column privilege; the seed can set them solely because it
+    // runs as the table owner, and it does so to give the demo a directory that
+    // is not one row long. `pnpm verify:webhooks` still proves the app path
+    // cannot forge either flag.
     const values = {
       profileId: userId,
       headline: seed.headline,
@@ -250,7 +415,10 @@ async function main(): Promise<void> {
       hourlyRateCents: seed.hourlyRateCents,
       languages: seed.languages,
       location: seed.location,
-      isPublished: seed.published ?? true,
+      stripeAccountId: published ? stripeAccountId : null,
+      chargesEnabled: published,
+      payoutsEnabled: published,
+      isPublished: published,
     };
 
     const [instructor] = await db
@@ -261,23 +429,15 @@ async function main(): Promise<void> {
     if (!instructor) throw new Error(`Failed to upsert listing for ${seed.email}`);
     instructorIds.push(instructor.id);
 
+    // 4. Fresh future availability.
+    const slotCount = await resetFutureSlots(instructor.id, seed.shape);
+    totalSlots += slotCount;
+
     const rate = (seed.hourlyRateCents / 100).toFixed(2);
-    const state = instructor.isPublished ? "published" : "UNPUBLISHED";
+    const state = published ? "live" : "UNPUBLISHED";
     console.log(
-      `  ${seed.fullName.padEnd(20)} ${seed.categorySlug.padEnd(11)} $${rate.padStart(7)}/h  ${state}`,
-    );
-
-    // 4. Fresh slots. Deleting cascades to any bookings against them.
-    await db
-      .delete(availabilitySlots)
-      .where(eq(availabilitySlots.instructorId, instructor.id));
-
-    await db.insert(availabilitySlots).values(
-      buildSlots(index % 4).map(({ startsAt, endsAt }) => ({
-        instructorId: instructor.id,
-        startsAt,
-        endsAt,
-      })),
+      `  ${seed.fullName.padEnd(20)} ${seed.categorySlug.padEnd(11)} $${rate.padStart(7)}/h  ` +
+        `${String(slotCount).padStart(2)} slots  ${state}`,
     );
   }
 
@@ -292,12 +452,22 @@ async function main(): Promise<void> {
     console.log(`  ${seed.fullName.padEnd(20)} ${seed.role}`);
   }
 
-  const slotCount = await db
-    .select()
+  const live = INSTRUCTORS.filter((i) => i.published !== false).length;
+  const openNow = await db
+    .select({ id: availabilitySlots.id })
     .from(availabilitySlots)
-    .where(inArray(availabilitySlots.instructorId, instructorIds));
+    .where(
+      and(
+        inArray(availabilitySlots.instructorId, instructorIds),
+        eq(availabilitySlots.status, "open"),
+        gt(availabilitySlots.startsAt, new Date()),
+      ),
+    );
 
-  console.log(`\n  ${INSTRUCTORS.length} listings, ${slotCount.length} open slots.`);
+  console.log(
+    `\n  ${INSTRUCTORS.length} listings (${live} live), ` +
+      `${totalSlots} slots seeded, ${openNow.length} open in the next ${HORIZON_DAYS} days.`,
+  );
   console.log(`\nDone. Directory: /instructors`);
   console.log(`  Every account uses the password: ${PASSWORD}`);
 }
