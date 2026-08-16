@@ -24,9 +24,10 @@ type DirectoryFiltersProps = {
   languages: readonly string[];
 };
 
+// Matches the shadcn Input's metrics so the row of controls sits on one line.
 const selectClass =
-  "h-9 w-full rounded-md bg-transparent px-3 text-sm ring-1 ring-foreground/15 " +
-  "focus:outline-none focus:ring-2 focus:ring-foreground/40";
+  "h-9 w-full rounded-a border border-a-rule-strong bg-a-surface px-2.5 text-a-ui text-a-ink " +
+  "focus:outline-2 focus:outline-offset-2 focus:outline-a-focus";
 
 export function DirectoryFilters({
   query,
@@ -39,7 +40,7 @@ export function DirectoryFilters({
     <form
       method="get"
       action="/instructors"
-      className="mb-6 rounded-lg bg-card p-4 ring-1 ring-foreground/10"
+      className="mb-5 rounded-a border border-a-rule bg-a-surface p-4"
     >
       {/* Any filter change resets to page 1 — page 3 of the old result set is
           meaningless against a new one. Omitting the field is what does it. */}
@@ -90,7 +91,9 @@ export function DirectoryFilters({
         </div>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Price / hour</legend>
+          <legend className="mb-2 text-a-ui font-medium text-a-ink">
+            Price / hour
+          </legend>
           <div className="flex items-center gap-2">
             <Input
               aria-label="Minimum hourly rate in dollars"
@@ -101,7 +104,7 @@ export function DirectoryFilters({
               placeholder="Min"
               defaultValue={query.minCents === null ? "" : query.minCents / 100}
             />
-            <span className="text-muted-foreground">–</span>
+            <span className="text-a-ink-faint">–</span>
             <Input
               aria-label="Maximum hourly rate in dollars"
               name="max"
@@ -122,7 +125,7 @@ export function DirectoryFilters({
         {filtered && (
           <Link
             href="/instructors"
-            className="text-sm text-muted-foreground underline underline-offset-4"
+            className="rounded-a text-a-ui text-a-ink-muted underline underline-offset-4 transition-colors hover:text-a-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a-focus"
           >
             Clear filters
           </Link>

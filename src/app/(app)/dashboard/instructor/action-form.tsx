@@ -28,6 +28,15 @@ type ActionFormProps = {
   hidden?: Record<string, string>;
   /** Renders feedback above the button rather than below. */
   compact?: boolean;
+  /**
+   * Why this control is unavailable, if it is.
+   *
+   * Presentation only, and it must never be the sole guard: the server action
+   * behind the button does its own refusing. This exists because a button that
+   * looks live and then declines reads as breakage — saying so up front is the
+   * difference between "disabled on purpose" and "broken".
+   */
+  unavailableReason?: string | null;
 };
 
 export function ActionForm({
@@ -40,15 +49,17 @@ export function ActionForm({
   size = "default",
   hidden,
   compact = false,
+  unavailableReason = null,
 }: ActionFormProps) {
   const [state, formAction, isPending] = useActionState(action, initialState);
+  const unavailable = unavailableReason !== null;
 
   const feedback = (
     <>
       {state.error !== null && (
         <p
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          className="rounded-a border border-destructive/40 bg-destructive/10 px-3 py-2 text-a-ui text-destructive"
         >
           {state.error}
         </p>
@@ -56,7 +67,7 @@ export function ActionForm({
       {state.notice !== null && (
         <p
           role="status"
-          className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400"
+          className="rounded-a border border-a-pine/40 bg-a-pine-wash px-3 py-2 text-a-ui text-a-pine"
         >
           {state.notice}
         </p>
@@ -77,13 +88,22 @@ export function ActionForm({
 
       <Button
         type="submit"
-        disabled={isPending}
+        disabled={isPending || unavailable}
         variant={variant}
         size={size}
         className={compact ? "mt-2" : "mt-4"}
       >
         {isPending ? pendingLabel : submitLabel}
       </Button>
+
+      {/* Sits next to the control it explains, so the reason is read at the
+          moment the disabled button is noticed rather than after a click that
+          goes nowhere. Same string the action itself returns. */}
+      {unavailable && (
+        <p className="mt-2 max-w-prose text-a-caption text-a-ink-faint">
+          {unavailableReason}
+        </p>
+      )}
 
       {!compact && <div className="mt-3 flex flex-col gap-2">{feedback}</div>}
     </form>

@@ -33,15 +33,28 @@ export type Viewer = {
  * dashboard link returns there instead of the directory.
  */
 export async function requireViewer(currentPath: string): Promise<Viewer> {
+  const viewer = await optionalViewer();
+  if (!viewer) {
+    redirect(`/login?next=${encodeURIComponent(currentPath)}`);
+  }
+  return viewer;
+}
+
+/**
+ * The same resolution, but signed out is an answer rather than a redirect.
+ *
+ * The app shell needs this: the directory is public, so the header renders for
+ * visitors who have no session and must show them "Log in" rather than bounce
+ * them to it.
+ */
+export async function optionalViewer(): Promise<Viewer | null> {
   const supabase = await createClient();
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
-    redirect(`/login?next=${encodeURIComponent(currentPath)}`);
-  }
+  if (!user) return null;
 
   const [{ data: profile }, { data: listing }] = await Promise.all([
     supabase

@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
-import { signOutAction } from "@/app/(auth)/actions";
+import { EmptyState } from "@/components/app/empty-state";
+import { InstructorRow } from "@/components/app/instructor-row";
+import { fetchOpenSlotsFor } from "@/lib/landing";
+import type { OpenSlot } from "@/lib/ribbon";
 import {
   PAGE_SIZE,
   buildDirectoryHref,
-  formatRate,
   hasActiveFilters,
   parseDirectoryQuery,
   type RawSearchParams,
@@ -31,12 +32,13 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
   const query = parseDirectoryQuery(await searchParams);
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect(`/login?next=${encodeURIComponent("/instructors")}`);
-  }
+
+  // Phase 3: no auth guard. The catalogue is the shopfront — the landing page
+  // search submits here, and a marketplace that hides its catalogue behind a
+  // login cannot be marketed. Nothing below changes shape for a logged-out
+  // visitor: migration 0019 gives `anon` its own policies over exactly the
+  // rows and columns this page already asks for, so the same query serves
+  // both. Booking still requires a session, one route further in.
 
   // Filter option sources. Both are database-derived: the category list from
   // the reference table, the language list from an RPC that does the DISTINCT
@@ -69,7 +71,16 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
     // instructor would see their own unpublished draft in the directory and an
     // admin would see everybody's. It also lets the planner use the partial
     // indexes, which are all WHERE is_published.
-    .eq("is_published", true);
+    .eq("is_published", true)
+    // Phase 2: "an instructor cannot be published or bookable until
+    // charges_enabled is true", stated in the query as the brief asks.
+    //
+    // It is the third of three independent layers, and the weakest — a filter
+    // is something a future edit can drop. The two that do not depend on
+    // remembering are instructors_publishable_check, which makes the
+    // combination unrepresentable, and instructors_select_published, which
+    // will not serve such a row over the Data API at all.
+    .eq("charges_enabled", true);
 
   // Slug -> id, resolved from the list already fetched above, so filtering by
   // category stays a plain indexed equality rather than a join.
@@ -129,22 +140,31 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = hasActiveFilters(query);
 
+  // Availability for the six rows on this page, in one query, so each card can
+  // draw its own week. Scoped to the ids above rather than the whole catalogue.
+  const now = new Date();
+  const slots = await fetchOpenSlotsFor(
+    supabase,
+    rows.map((row) => row.id),
+  );
+  const slotsByInstructor = new Map<string, OpenSlot[]>();
+  for (const slot of slots) {
+    const bucket = slotsByInstructor.get(slot.instructorId);
+    if (bucket) bucket.push(slot);
+    else slotsByInstructor.set(slot.instructorId, [slot]);
+  }
+
   return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <header className="mb-8 flex items-start justify-between gap-6">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">
-            Find an instructor
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            Book a 1:1 session with a Cadence expert.
-          </p>
-        </div>
-        <form action={signOutAction}>
-          <Button type="submit" variant="outline" size="sm">
-            Sign out
-          </Button>
-        </form>
+    <main id="main" className="mx-auto w-full max-w-page px-gutter py-10">
+      {/* Sign-in state and sign-out now live in the shell header for the whole
+          (app) group, so this page states what it is and nothing else. */}
+      <header className="mb-7">
+        <h1 className="font-display text-a-display font-semibold tracking-tight text-a-ink">
+          Find an instructor
+        </h1>
+        <p className="mt-1 text-a-lead text-a-ink-muted">
+          Book a 1:1 session with someone who teaches for a living.
+        </p>
       </header>
 
       <DirectoryFilters
@@ -153,7 +173,15 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
         languages={languageOptions}
       />
 
-      <p className="mb-6 text-sm text-muted-foreground" aria-live="polite">
+      {/* Always a live region so a filter change is announced, but visually
+          hidden when empty — the empty state below already says it, and
+          hearing it once beats reading it twice. */}
+      <p
+        aria-live="polite"
+        className={
+          total === 0 ? "sr-only" : "mb-5 text-a-ui text-a-ink-muted"
+        }
+      >
         {total === 0
           ? "No instructors match these filters."
           : `${total} instructor${total === 1 ? "" : "s"}${filtered ? (total === 1 ? " matches these filters" : " match these filters") : ""}` +
@@ -161,64 +189,42 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
       </p>
 
       {rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed px-6 py-16 text-center">
-          <p className="text-sm text-muted-foreground">
-            Nothing here. Try widening the price range or clearing the search.
-          </p>
-          {filtered && (
-            <Link
-              href="/instructors"
-              className="mt-4 inline-block text-sm underline underline-offset-4"
-            >
-              Clear all filters
-            </Link>
-          )}
-        </div>
+        <EmptyState
+          title="No instructors match these filters"
+          body={
+            filtered
+              ? "Every filter narrows the list further. Widening the price range or clearing the search usually brings people back."
+              : "No instructors are published yet. Check back shortly."
+          }
+          action={
+            filtered ? (
+              // Same words as the link in the filter bar: one action, one name.
+              <Button variant="outline" render={<Link href="/instructors" />}>
+                Clear filters
+              </Button>
+            ) : (
+              <Button variant="outline" render={<Link href="/" />}>
+                Back to home
+              </Button>
+            )
+          }
+        />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {rows.map((row) => (
-            <li key={row.id}>
-              <Link
-                href={`/instructors/${row.id}`}
-                className="flex h-full flex-col rounded-lg bg-card p-5 ring-1 ring-foreground/10 transition hover:ring-foreground/25"
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="font-medium">
-                    {row.profiles?.full_name ?? "Instructor"}
-                  </h2>
-                  <span className="shrink-0 text-sm text-muted-foreground">
-                    {formatRate(row.hourly_rate_cents)}
-                  </span>
-                </div>
-
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {row.headline}
-                </p>
-
-                <p className="mt-3 line-clamp-3 flex-1 text-sm leading-relaxed text-muted-foreground/80">
-                  {row.bio}
-                </p>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  {row.categories && (
-                    <span className="rounded-full bg-foreground/5 px-2 py-0.5">
-                      {row.categories.name}
-                    </span>
-                  )}
-                  {row.location && <span>{row.location}</span>}
-                  {row.languages.length > 0 && (
-                    <span>· {row.languages.join(", ")}</span>
-                  )}
-                </div>
-              </Link>
-            </li>
+            <InstructorRow
+              key={row.id}
+              row={row}
+              slots={slotsByInstructor.get(row.id) ?? []}
+              now={now}
+            />
           ))}
         </ul>
       )}
 
       {totalPages > 1 && (
         <nav
-          className="mt-10 flex items-center justify-between"
+          className="mt-9 flex items-center justify-between border-t border-a-rule pt-5"
           aria-label="Pagination"
         >
           <PageLink
@@ -227,8 +233,9 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
           >
             ← Previous
           </PageLink>
-          <span className="text-sm text-muted-foreground">
-            Page {Math.min(page, totalPages)} of {totalPages}
+          <span className="text-a-caption text-a-ink-muted">
+            Page <span className="tnum">{Math.min(page, totalPages)}</span> of{" "}
+            <span className="tnum">{totalPages}</span>
           </span>
           <PageLink
             href={buildDirectoryHref(query, { page: page + 1 })}
@@ -254,13 +261,19 @@ function PageLink({
 }) {
   if (disabled) {
     return (
-      <span className="cursor-not-allowed text-sm text-muted-foreground/40">
+      <span
+        aria-disabled="true"
+        className="cursor-not-allowed text-a-ui text-a-ink-faint/50"
+      >
         {children}
       </span>
     );
   }
   return (
-    <Link href={href} className="text-sm underline underline-offset-4">
+    <Link
+      href={href}
+      className="rounded-a text-a-ui text-a-ink underline underline-offset-4 transition-colors hover:text-a-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a-focus"
+    >
       {children}
     </Link>
   );

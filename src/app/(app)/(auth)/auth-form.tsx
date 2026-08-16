@@ -100,8 +100,12 @@ export function AuthForm({
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle>{text.title}</CardTitle>
-        <CardDescription>{text.description}</CardDescription>
+        <CardTitle className="font-display text-a-title font-semibold text-a-ink">
+          {text.title}
+        </CardTitle>
+        <CardDescription className="text-a-ui text-a-ink-muted">
+          {text.description}
+        </CardDescription>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
@@ -121,18 +125,18 @@ export function AuthForm({
         {oauthError !== null && (
           <p
             role="alert"
-            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            className="rounded-a border border-destructive/40 bg-destructive/10 px-3 py-2 text-a-caption text-destructive"
           >
             {oauthError}
           </p>
         )}
 
         <div className="flex items-center gap-3">
-          <span className="h-px flex-1 bg-border" />
-          <span className="text-xs uppercase tracking-wider text-muted-foreground">
+          <span className="h-px flex-1 bg-a-rule" />
+          <span className="text-a-caption tracking-label text-a-ink-faint uppercase">
             or
           </span>
-          <span className="h-px flex-1 bg-border" />
+          <span className="h-px flex-1 bg-a-rule" />
         </div>
       </CardContent>
 
@@ -180,7 +184,7 @@ export function AuthForm({
           {state.error !== null && (
             <p
               role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              className="rounded-a border border-destructive/40 bg-destructive/10 px-3 py-2 text-a-caption text-destructive"
             >
               {state.error}
             </p>
@@ -189,7 +193,7 @@ export function AuthForm({
           {state.notice !== null && (
             <p
               role="status"
-              className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400"
+              className="rounded-a border border-a-pine/35 bg-a-pine-wash px-3 py-2 text-a-caption text-a-pine"
             >
               {state.notice}
             </p>
@@ -197,12 +201,15 @@ export function AuthForm({
         </CardContent>
 
         <CardFooter className="mt-6 flex flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={isPending}>
+          <Button type="submit" size="lg" className="w-full" disabled={isPending}>
             {isPending ? text.pending : text.submit}
           </Button>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-a-caption text-a-ink-muted">
             {text.switchText}{" "}
-            <Link href={text.switchHref} className="underline underline-offset-4">
+            <Link
+              href={text.switchHref}
+              className="text-a-ink underline underline-offset-4 focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a-focus"
+            >
               {text.switchCta}
             </Link>
           </p>

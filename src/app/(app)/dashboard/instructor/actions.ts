@@ -261,7 +261,9 @@ export async function createSlotAction(
   if (error) return fail(error.message);
 
   revalidatePath(DASHBOARD_PATH);
-  revalidatePath("/instructors/[id]", "page");
+  // The `(app)` route group is load-bearing in this string — see the note in
+  // src/app/(app)/instructors/[id]/actions.ts. Omitting it fails silently.
+  revalidatePath("/(app)/instructors/[id]", "page");
   return ok("Slot added.");
 }
 
@@ -297,6 +299,6 @@ export async function deleteSlotAction(
   }
 
   revalidatePath(DASHBOARD_PATH);
-  revalidatePath("/instructors/[id]", "page");
+  revalidatePath("/(app)/instructors/[id]", "page");
   return ok("Slot removed.");
 }
